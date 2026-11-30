@@ -48,6 +48,36 @@ func TestBuildActivityCarryInFlux(t *testing.T) {
 	}
 }
 
+// TestBuildActivityCarryInFluxMergesTagFragments: a tag change (statehouse writes
+// class as a tag, so a class rename does this) splits a device's device_activity
+// into one table per tag set. group() merges them by concatenating in series-key
+// order, not time order, so last() picks the final row of whichever fragment sorts
+// last. Checked on the live Influx (2.8): with the newer fragment's tag sorting
+// first, an unsorted group()|>last() returned the stale row. keep() first (merging
+// tables whose column sets differ panics the server, see regroupByDevice), then
+// sort by _time, then last().
+func TestBuildActivityCarryInFluxMergesTagFragments(t *testing.T) {
+	flux := BuildActivityCarryInFlux("statehouse", []string{"hot_water"}, testStop)
+
+	steps := []string{
+		`keep(columns: ["_time", "_value", "_field", "device_id"])`,
+		`group(columns: ["device_id", "_field"])`,
+		`sort(columns: ["_time"])`,
+		`last()`,
+	}
+	at := -1
+	for _, s := range steps {
+		i := strings.Index(flux, s)
+		if i < 0 {
+			t.Fatalf("carry-in flux missing %q\n---\n%s", s, flux)
+		}
+		if i < at {
+			t.Fatalf("carry-in flux has %q out of order (want %v)\n---\n%s", s, steps, flux)
+		}
+		at = i
+	}
+}
+
 // TestRowCarriesText proves the FakeQuerier round-trips string-valued rows via
 // the new Row.Text field while numeric rows still use Value. (The real Client's
 // record mapping is exercised indirectly; this guards the wire-shape the events

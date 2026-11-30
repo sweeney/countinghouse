@@ -595,6 +595,63 @@ func TestDevicesCatalog_FireAlarmIsEventsCapable(t *testing.T) {
 	}
 }
 
+// scheduled_binary_device is statehouse's class for the boiler timer channels
+// (hot_water, central_heating): binary_state_device behaviour, kept out of
+// occupancy. When devices_home moves those channels to it they must stay in the
+// default /events overlay and keep the "events" capability; otherwise their on/off
+// timeline silently drops out of both.
+func TestScheduledBinaryDeviceIsEventBearing(t *testing.T) {
+	act := map[string][]transition{
+		"hot_water":       {{from: "idle", to: "active", t: londonTime(t, 5, 0, 0)}},
+		"central_heating": {{from: "idle", to: "active", t: londonTime(t, 6, 0, 0)}},
+	}
+	s := eventsSetup(t, act, nil)
+	s.Config = fakeConfig{
+		devices: map[string]config.DeviceConfig{
+			"hot_water":       {Class: "scheduled_binary_device", Room: "groundfloor.boiler-room", DisplayName: "Hot Water"},
+			"central_heating": {Class: "scheduled_binary_device", Room: "groundfloor.boiler-room", DisplayName: "Central Heating"},
+			"winefridge":      {Class: "continuous_power_device", Room: "groundfloor.kitchen", DisplayName: "Wine Fridge"},
+		},
+		tariffs: testTariffs(),
+	}
+
+	w := doGET(t, s, "/events?window=today")
+	if w.Code != http.StatusOK {
+		t.Fatalf("/events: want 200, got %d: %s", w.Code, w.Body.String())
+	}
+	r := decodeEvents(t, w)
+	keys := map[string]int{}
+	for _, ser := range r.Series {
+		keys[ser.Key] = len(ser.Events)
+	}
+	if len(r.Series) != 2 || keys["hot_water"] != 1 || keys["central_heating"] != 1 {
+		t.Errorf("default overlay = %v, want hot_water and central_heating with 1 event each", keys)
+	}
+
+	w = doGET(t, s, "/devices")
+	if w.Code != http.StatusOK {
+		t.Fatalf("/devices: want 200, got %d: %s", w.Code, w.Body.String())
+	}
+	var doc struct {
+		Devices []struct {
+			ID           string   `json:"id"`
+			Capabilities []string `json:"capabilities"`
+		} `json:"devices"`
+	}
+	if err := json.Unmarshal(w.Body.Bytes(), &doc); err != nil {
+		t.Fatalf("decode: %v", err)
+	}
+	caps := map[string][]string{}
+	for _, d := range doc.Devices {
+		caps[d.ID] = d.Capabilities
+	}
+	for _, id := range []string{"hot_water", "central_heating"} {
+		if got := caps[id]; len(got) != 1 || got[0] != "events" {
+			t.Errorf("%s caps = %v, want [events]", id, got)
+		}
+	}
+}
+
 // --- auth applies to the new routes ---
 
 func TestEventsRoutes_RequireAuth(t *testing.T) {

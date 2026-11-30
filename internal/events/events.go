@@ -52,8 +52,12 @@ var onStates = map[string]bool{
 // deliberately excluded: their incidental active/idle activity is not a binary
 // state worth overlaying.
 var eventClasses = map[string]bool{
-	"binary_state_device": true, // hot_water, central_heating
-	"fire_alarm":          true, // firealarm_*
+	"binary_state_device": true,
+	// scheduled_binary_device: statehouse's boiler timer channels (hot_water,
+	// central_heating). Same on/off behaviour as binary_state_device, kept out of
+	// occupancy on statehouse's side, which is no concern here.
+	"scheduled_binary_device": true,
+	"fire_alarm":              true, // firealarm_*
 }
 
 // IsEventClass reports whether a device class produces on/off / state-transition
