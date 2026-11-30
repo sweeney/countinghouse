@@ -53,28 +53,32 @@ func TestBuildActivityCarryInFlux(t *testing.T) {
 // into one table per tag set. group() merges them by concatenating in series-key
 // order, not time order, so last() picks the final row of whichever fragment sorts
 // last. Checked on the live Influx (2.8): with the newer fragment's tag sorting
-// first, an unsorted group()|>last() returned the stale row. keep() first (merging
-// tables whose column sets differ panics the server, see regroupByDevice), then
-// sort by _time, then last().
+// first, an unsorted group()|>last() returned the stale row. A per-fragment last()
+// first keeps the sort to one row per fragment, then keep() (merging tables whose
+// column sets differ panics the server, see regroupByDevice), group, sort by
+// _time, and last() across the fragments.
 func TestBuildActivityCarryInFluxMergesTagFragments(t *testing.T) {
 	flux := BuildActivityCarryInFlux("statehouse", []string{"hot_water"}, testStop)
 
+	// The filter anchors the search, so the leading last() is found after it
+	// rather than matching the trailing one.
 	steps := []string{
+		`contains(value: r.device_id, set: ["hot_water"])`,
+		`last()`,
 		`keep(columns: ["_time", "_value", "_field", "device_id"])`,
 		`group(columns: ["device_id", "_field"])`,
 		`sort(columns: ["_time"])`,
 		`last()`,
 	}
-	at := -1
+	// Each step must appear after the previous one; searching from the last
+	// match lets the two last() calls be told apart.
+	at := 0
 	for _, s := range steps {
-		i := strings.Index(flux, s)
+		i := strings.Index(flux[at:], s)
 		if i < 0 {
-			t.Fatalf("carry-in flux missing %q\n---\n%s", s, flux)
+			t.Fatalf("carry-in flux missing %q after offset %d (want order %v)\n---\n%s", s, at, steps, flux)
 		}
-		if i < at {
-			t.Fatalf("carry-in flux has %q out of order (want %v)\n---\n%s", s, steps, flux)
-		}
-		at = i
+		at += i + len(s)
 	}
 }
 
