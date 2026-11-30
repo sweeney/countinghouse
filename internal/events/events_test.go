@@ -380,7 +380,9 @@ func TestBuildIntervals_StateIsOnLabel(t *testing.T) {
 }
 
 func TestIsEventClass(t *testing.T) {
-	for _, c := range []string{"binary_state_device", "fire_alarm"} {
+	// scheduled_binary_device is statehouse's boiler timer channel (hot_water,
+	// central_heating): binary_state_device behaviour, kept out of occupancy.
+	for _, c := range []string{"binary_state_device", "scheduled_binary_device", "fire_alarm"} {
 		if !IsEventClass(c) {
 			t.Errorf("IsEventClass(%q) = false, want true", c)
 		}

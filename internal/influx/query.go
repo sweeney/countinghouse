@@ -147,15 +147,29 @@ func BuildActivityFlux(bucket string, deviceIDs []string, start, stop time.Time)
 // happens inside the window.
 //
 // The range starts at the Unix epoch (time 0) so the query reaches arbitrarily
-// far back; group(columns: ["device_id"]) + last() collapses to one row per
-// device. As with BuildActivityFlux the from/to rows are returned raw and the
-// string label rides in Row.Text.
+// far back; group(columns: ["device_id", "_field"]) + last() collapses to one row
+// per device and field. As with BuildActivityFlux the from/to rows are returned
+// raw and the string label rides in Row.Text.
+//
+// A tag change splits a device's series into fragments, and statehouse writes
+// class as a tag, so a class rename does exactly that. group() merges the
+// fragments by concatenating them in series-key order, not time order, so an
+// unsorted last() returns the final row of whichever fragment's tags sort last.
+// That can be the stale one: checked on the live Influx, a newer fragment whose
+// tag sorted first lost to the older one. Hence a per-fragment last() first, so
+// the sort sees one row per fragment rather than each device's whole history
+// since 1970; then keep() (see regroupByDevice on mixed column sets), group, sort
+// by _time, and last() again across the fragments. Row.Class is left empty here;
+// nothing reads it from carry-in rows.
 func BuildActivityCarryInFlux(bucket string, deviceIDs []string, start time.Time) string {
 	return fmt.Sprintf(`from(bucket: %q)
   |> range(start: 1970-01-01T00:00:00Z, stop: %s)
   |> filter(fn: (r) => r._measurement == "device_activity")
   |> filter(fn: (r) => contains(value: r.device_id, set: %s))
+  |> last()
+  |> keep(columns: ["_time", "_value", "_field", "device_id"])
   |> group(columns: ["device_id", "_field"])
+  |> sort(columns: ["_time"])
   |> last()`,
 		bucket, fluxTime(start), deviceSet(deviceIDs))
 }

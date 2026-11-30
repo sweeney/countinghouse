@@ -884,7 +884,7 @@ paths:
         Discovery catalog: a pass-through of the statehouse_devices namespace
         enriched with a derived capabilities hint ("energy" when the class is
         metered, "events" for event-bearing classes — binary_state_device,
-        fire_alarm). Lets a UI build a device picker without knowing Influx.
+        scheduled_binary_device, fire_alarm). Lets a UI build a device picker without knowing Influx.
         Sorted by id. When a whole-house meter is configured, a synthetic
         "unmonitored" entry (class "unmonitored", capability "energy", id reserved)
         is included so the rest-of-home series appears in pickers and plots through
@@ -1033,7 +1033,9 @@ paths:
         Categorical timeline overlay across a device set. The set comes from
         devices= (csv of ids; an unknown id is a 400), class= (all devices of a
         class), or the default (all event-bearing devices: binary_state_device,
-        fire_alarm). group_by=device
+        scheduled_binary_device, fire_alarm). class= matches the configured class
+        exactly, so class=binary_state_device does not include
+        scheduled_binary_device devices. group_by=device
         (default) yields one series per device; group_by=class merges every
         member device's events under each class key, time-ordered.
       operationId: getEvents
@@ -3343,7 +3345,7 @@ components:
           items:
             type: string
             enum: [energy, events]
-          description: Derived capability hints ("energy" for metered classes, "events" for event-bearing classes — binary_state_device, fire_alarm).
+          description: Derived capability hints ("energy" for metered classes, "events" for event-bearing classes — binary_state_device, scheduled_binary_device, fire_alarm).
       required: [id, display_name, room, floor, class, capabilities]
 
     DevicesCatalog:

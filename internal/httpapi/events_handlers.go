@@ -153,7 +153,7 @@ func (s *Server) resolveEventDevices(w http.ResponseWriter, r *http.Request) ([]
 		}
 	default:
 		// Default overlay set: all event-bearing devices (binary_state_device,
-		// fire_alarm, ...) — see events.IsEventClass.
+		// scheduled_binary_device, fire_alarm, ...) — see events.IsEventClass.
 		for id, dev := range devices {
 			if events.IsEventClass(dev.Class) {
 				ids = append(ids, id)
@@ -283,8 +283,8 @@ type catalogEntry struct {
 // handleDevices serves GET /devices: the discovery catalog. It is a pass-through
 // of the statehouse_devices snapshot enriched with a derived capabilities hint
 // (energy when the class is metered, events for event-bearing classes —
-// binary_state_device, fire_alarm), so a UI can build a device picker without
-// knowing Influx. Sorted by id for stable output.
+// binary_state_device, scheduled_binary_device, fire_alarm), so a UI can build a
+// device picker without knowing Influx. Sorted by id for stable output.
 func (s *Server) handleDevices(w http.ResponseWriter, _ *http.Request) {
 	devices := s.Config.Devices()
 
